@@ -30,6 +30,14 @@ BRANCH_ERRORS = [
 ]
 
 
+def _is_missing_repo_error(output: str) -> bool:
+    """Return True if VCS output says the remote repository is missing."""
+    text = output.lower()
+    if 'repository' in text and 'not found' in text:
+        return True
+    return 'http error 404' in text
+
+
 def identify_repo(repo_url: str) -> tuple[Literal["git", "hg"], str]:
     """Determine if `repo_url` should be treated as a URL to a git or hg repo.
 
@@ -121,7 +129,7 @@ def clone(
                 )
         except subprocess.CalledProcessError as clone_error:
             output = clone_error.output.decode('utf-8')
-            if 'not found' in output.lower():
+            if _is_missing_repo_error(output):
                 msg = (
                     f'The repository {repo_url} could not be found, '
                     'have you made a typo?'
