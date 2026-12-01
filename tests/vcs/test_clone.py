@@ -164,6 +164,28 @@ def test_clone_handles_repo_typo(mocker, clone_dir, error_message) -> None:
     )
 
 
+def test_clone_ignores_unrelated_not_found_errors(mocker, clone_dir) -> None:
+    """In `clone()`, a glibc 'not found' error should not raise RepositoryNotFound."""
+    error_message = (
+        b"git: /nix/store/s9qbqh7gzacs7h68b2jfmn9l6q4jwfjz-glibc-2.33-59/"
+        b"lib/libc.so.6: version `GLIBC_2.34' not found (required by "
+        b"/nix/store/mdck89nsfisflwjv6xv8ydj7dj0sj2pn-gcc-11.3.0-lib/"
+        b"lib/libgcc_s.so.1)\n"
+    )
+    mocker.patch(
+        'cookiecutter.vcs.subprocess.check_output',
+        autospec=True,
+        side_effect=[subprocess.CalledProcessError(-1, 'cmd', output=error_message)],
+    )
+
+    with pytest.raises(subprocess.CalledProcessError):
+        vcs.clone(
+            'https://github.com/lalokalabs/labzero',
+            clone_to_dir=str(clone_dir),
+            no_input=True,
+        )
+
+
 @pytest.mark.parametrize(
     'error_message',
     [
