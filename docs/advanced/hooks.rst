@@ -66,6 +66,31 @@ The ``pre_gen_project`` and ``post_gen_project`` hooks support Jinja template re
 
     module_name = '{{ cookiecutter.module_name }}'
 
+Security
+--------
+
+Hooks are scripts that come with the template, and they run on your machine
+with your permissions. A hook can do anything you can do: read and write
+files, run other programs, or reach the network. Only generate projects from
+templates you trust, and review the ``hooks/`` directory of an unfamiliar
+template before running it.
+
+Use ``--accept-hooks`` to control whether hooks run:
+
+* ``--accept-hooks=yes`` (the default) runs all hooks.
+* ``--accept-hooks=ask`` asks ``Do you want to execute hooks?`` before running any of them.
+* ``--accept-hooks=no`` skips all hooks: ``pre_prompt``, ``pre_gen_project`` and ``post_gen_project``.
+
+When calling Cookiecutter from Python, pass ``accept_hooks=False`` to
+``cookiecutter()`` for the same effect.
+
+Skipping hooks does not fail the generation, but the generated project may be
+incomplete: validation in ``pre_gen_project`` does not run, and setup steps in
+``post_gen_project`` (initializing a git repository, installing dependencies,
+removing unneeded files) do not happen. If you decline the hooks of a
+template, check the template's documentation for the steps you need to run by
+hand.
+
 Examples
 --------
 
