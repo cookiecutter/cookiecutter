@@ -135,8 +135,17 @@ Before you submit a pull request, check that it meets these guidelines:
 
 ### Coding Standards
 
-- PEP8
-- Functions over classes except in tests
+- Follow [PEP 8](https://peps.python.org/pep-0008/), enforced with [Ruff](https://docs.astral.sh/ruff/).
+  Run `just lint` before submitting a pull request (or `ruff check . --fix` directly),
+  and `just lint-check` to verify without changing files.
+- Default to functions over classes. New functionality should be a function with a docstring
+  (see the Pull Request Guidelines above).
+- Use a class only when there is a compelling reason to, for example when an API requires inheritance:
+  - Custom Jinja2 extensions must subclass `jinja2.ext.Extension` (see `cookiecutter/extensions.py`).
+  - Subclasses of third-party base classes, such as Jinja2's `Environment` (`cookiecutter/environment.py`)
+    or Rich prompt classes (`cookiecutter/prompt.py`).
+  - Exception types, which subclass `CookiecutterException` or a built-in exception (`cookiecutter/exceptions.py`).
+- Classes are also fine in tests, where they group related test cases (for example `TestFindHooks`, see Testing below).
 - Quotes via [http://stackoverflow.com/a/56190/5549](http://stackoverflow.com/a/56190/5549)
 
   - Use double quotes around strings that are used for interpolation or that are natural language messages
