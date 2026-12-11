@@ -98,7 +98,8 @@ def read_user_choice(var_name: str, options: list, prompts=None, prefix: str = "
     :return: Exactly one item of ``options`` that has been chosen by the user
     """
     if not options:
-        raise ValueError
+        msg = f"The list of choices is empty for variable '{var_name}'"
+        raise ValueError(msg)
 
     choice_map = OrderedDict((f'{i}', value) for i, value in enumerate(options, 1))
     choices = choice_map.keys()
@@ -275,7 +276,7 @@ def prompt_choice_for_config(
     rendered_options = [render_variable(env, raw, cookiecutter_dict) for raw in options]
     if no_input:
         if not rendered_options:
-            msg = "The list of choices is empty"
+            msg = f"The list of choices is empty for variable '{key}'"
             raise ValueError(msg)
         return rendered_options[0]
     return read_user_choice(key, rendered_options, prompts, prefix)
