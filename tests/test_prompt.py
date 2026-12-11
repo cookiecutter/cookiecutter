@@ -784,3 +784,10 @@ def test_prompt_should_not_ask_if_no_input_and_rm_repo_file(mocker, tmp_path) ->
     assert not mock_read_user.called
     assert not repo_file.exists()
     assert deleted
+
+
+@pytest.mark.parametrize('no_input', [True, False])
+def test_empty_choice_error_names_variable(no_input):
+    context = {'cookiecutter': {'license': []}}
+    with pytest.raises(ValueError, match="empty for variable 'license'"):
+        prompt.prompt_for_config(context, no_input=no_input)
