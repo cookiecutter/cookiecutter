@@ -11,6 +11,8 @@ from cookiecutter.repository import expand_abbreviations, is_repo_url, is_zip_fi
         '/path/to/zipfile.zip',
         'https://example.com/path/to/zipfile.zip',
         'http://example.com/path/to/zipfile.zip',
+        'https://example.com/template.zip?download=1',
+        'https://example.com/template.zip#template',
     ]
 )
 def zipfile(request):
@@ -32,6 +34,7 @@ def test_is_zip_file(zipfile) -> None:
         'hg+https://private.com/mercurialrepo',
         'https://bitbucket.org/pokoli/cookiecutter.hg',
         'file://server/path/to/repo.git',
+        'https://example.com/repository.git?filename=template.zip',
     ]
 )
 def remote_repo_url(request):
@@ -74,3 +77,10 @@ def test_expand_abbreviations() -> None:
 
     expanded_template = expand_abbreviations(template, BUILTIN_ABBREVIATIONS)
     assert is_repo_url(expanded_template) is True
+
+
+def test_is_zip_file_query_with_zip_extension() -> None:
+    """Zip extension in query/fragment should not be treated as a zip file."""
+    assert (
+        is_zip_file('https://example.com/repository.git?filename=template.zip') is False
+    )
