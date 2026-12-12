@@ -41,7 +41,9 @@ def unzip(
     if is_url:
         # Build the name of the cached zipfile,
         # and prompt to delete if it already exists.
-        identifier = zip_uri.rsplit('/', 1)[1]
+        from urllib.parse import urlparse
+
+        identifier = os.path.basename(urlparse(zip_uri).path.rstrip('/')) or 'template.zip'
         zip_path = os.path.join(clone_to_dir, identifier)
 
         if os.path.exists(zip_path):
@@ -51,11 +53,12 @@ def unzip(
 
         if download:
             # (Re) download the zipfile
-            r = requests.get(zip_uri, stream=True, timeout=100)
-            with open(zip_path, 'wb') as f:
-                for chunk in r.iter_content(chunk_size=1024):
-                    if chunk:  # filter out keep-alive new chunks
-                        f.write(chunk)
+            with requests.get(zip_uri, stream=True, timeout=100) as r:
+                r.raise_for_status()
+                with open(zip_path, 'wb') as f:
+                    for chunk in r.iter_content(chunk_size=1024):
+                        if chunk:  # filter out keep-alive new chunks
+                            f.write(chunk)
     else:
         # Just use the local zipfile as-is.
         zip_path = os.path.abspath(zip_uri)
@@ -82,7 +85,16 @@ def unzip(
             # Construct the final target directory
             project_name = first_filename[:-1]
             unzip_base = tempfile.mkdtemp()
-            unzip_path = os.path.join(unzip_base, project_name)
+            unzip_base_resolved = Path(unzip_base).resolve()
+            unzip_path_resolved = (unzip_base_resolved / project_name).resolve()
+            if (
+                os.path.isabs(project_name)
+                or unzip_path_resolved == unzip_base_resolved
+                or unzip_base_resolved not in unzip_path_resolved.parents
+            ):
+                msg = f"Zip repository {zip_uri} has an invalid top-level directory: {first_filename!r}"
+                raise InvalidZipRepository(msg)
+            unzip_path = str(unzip_path_resolved)
 
             # Extract the zip file into the temporary directory
             try:
