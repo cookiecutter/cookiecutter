@@ -312,3 +312,18 @@ def test_unzip_is_ok_to_reuse(mocker, clone_dir) -> None:
     assert output_dir.startswith(tempfile.gettempdir())
     assert mock_prompt_and_delete.call_count == 1
     assert request.iter_content.call_count == 0
+
+
+def test_unzip_utf8_names_without_utf8_flag(mocker, clone_dir) -> None:
+    """UTF-8 file names are kept when the zip doesn't set the UTF-8 flag."""
+    mocker.patch(
+        'cookiecutter.zipfile.prompt_and_delete', return_value=True, autospec=True
+    )
+
+    output_dir = zipfile.unzip(
+        'tests/files/fake-repo-utf8-names.zip',
+        is_url=False,
+        clone_to_dir=str(clone_dir),
+    )
+
+    assert Path(output_dir, '{{cookiecutter.repo_name}}', '中文.txt').is_file()
