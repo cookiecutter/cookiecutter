@@ -5,13 +5,27 @@ from __future__ import annotations
 import os
 import tempfile
 from pathlib import Path
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZipFile, ZipInfo
 
 import requests
 
 from cookiecutter.exceptions import InvalidZipRepository
 from cookiecutter.prompt import prompt_and_delete, read_repo_password
 from cookiecutter.utils import make_sure_path_exists
+
+
+def _decode_member_name(member: ZipInfo) -> str:
+    """Return the name of a zip member, decoding it as UTF-8 if possible.
+
+    ``zipfile`` decodes names as CP437 unless the UTF-8 flag (bit 11) is set,
+    but many tools write UTF-8 names without setting it.
+    """
+    if member.flag_bits & 0x800:
+        return member.filename
+    try:
+        return member.filename.encode('cp437').decode('utf-8')
+    except UnicodeError:
+        return member.filename
 
 
 def unzip(
@@ -68,6 +82,13 @@ def unzip(
         # handle leaks on operating systems that keep the underlying ZIP file
         # locked until it is explicitly closed.
         with ZipFile(zip_path) as zip_file:
+            # Names stored as UTF-8 without the UTF-8 flag (as Info-ZIP does on
+            # Linux and macOS) are decoded by ``zipfile`` as CP437. Recover them,
+            # so that non-ASCII file names are not garbled.
+            members = zip_file.infolist()
+            for member in members:
+                member.filename = _decode_member_name(member)
+
             if len(zip_file.namelist()) == 0:
                 msg = f'Zip repository {zip_uri} is empty'
                 raise InvalidZipRepository(msg)
@@ -86,14 +107,16 @@ def unzip(
 
             # Extract the zip file into the temporary directory
             try:
-                zip_file.extractall(path=unzip_base)
+                zip_file.extractall(path=unzip_base, members=members)
             except RuntimeError as runtime_err:
                 # File is password protected; try to get a password from the
                 # environment; if that doesn't work, ask the user.
                 if password is not None:
                     try:
                         zip_file.extractall(
-                            path=unzip_base, pwd=password.encode('utf-8')
+                            path=unzip_base,
+                            members=members,
+                            pwd=password.encode('utf-8'),
                         )
                     except RuntimeError as e:
                         msg = 'Invalid password provided for protected repository'
@@ -107,7 +130,9 @@ def unzip(
                         try:
                             password = read_repo_password('Repo password')
                             zip_file.extractall(
-                                path=unzip_base, pwd=password.encode('utf-8')
+                                path=unzip_base,
+                                members=members,
+                                pwd=password.encode('utf-8'),
                             )
                             retry = None
                         except RuntimeError as e:  # noqa: PERF203
