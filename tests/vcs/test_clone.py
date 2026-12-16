@@ -1,6 +1,7 @@
 """Tests around cloning repositories and detection of errors at it."""
 
 import os
+import shutil
 import subprocess
 
 import pytest
@@ -82,6 +83,131 @@ def test_clone_should_silent_exit_if_ok_to_reuse(mocker, tmpdir) -> None:
 
     vcs.clone(repo_url, clone_to_dir=str(clone_to_dir))
     assert not mock_subprocess.called
+
+
+@pytest.mark.parametrize(
+    'repo_type, repo_url, repo_name',
+    [
+        ('git', 'https://github.com/hello/world.git', 'world'),
+        ('hg', 'https://bitbucket.org/foo/bar', 'bar'),
+    ],
+)
+def test_clone_should_checkout_branch_when_reusing_existing_repo(
+    mocker, clone_dir, repo_type, repo_url, repo_name
+) -> None:
+    """In `clone()`, reusing a cached repo should still run `checkout`."""
+    mocker.patch('cookiecutter.vcs.is_vcs_installed', autospec=True, return_value=True)
+    mocker.patch(
+        'cookiecutter.vcs.prompt_and_delete', return_value=False, autospec=True
+    )
+    mock_subprocess = mocker.patch(
+        'cookiecutter.vcs.subprocess.check_output',
+        autospec=True,
+    )
+
+    expected_repo_dir = os.path.normpath(os.path.join(clone_dir, repo_name))
+    os.mkdir(expected_repo_dir)
+
+    branch = '2.7'
+    repo_dir = vcs.clone(repo_url, checkout=branch, clone_to_dir=str(clone_dir))
+
+    assert repo_dir == expected_repo_dir
+
+    branch_info = ['--', branch] if repo_type == 'hg' else [branch]
+    mock_subprocess.assert_called_once_with(
+        [repo_type, 'checkout', *branch_info],
+        cwd=expected_repo_dir,
+        stderr=subprocess.STDOUT,
+    )
+
+
+@pytest.mark.parametrize(
+    'error_message',
+    [
+        b"error: pathspec 'unknown_branch' did not match any file(s) known to git",
+        b"hg: abort: unknown revision 'unknown_branch'!",
+    ],
+)
+def test_clone_handles_branch_typo_when_reusing_existing_repo(
+    mocker, clone_dir, error_message
+) -> None:
+    """In `clone()`, invalid `checkout` on cached repo raises error."""
+    mocker.patch('cookiecutter.vcs.is_vcs_installed', autospec=True, return_value=True)
+    mocker.patch(
+        'cookiecutter.vcs.prompt_and_delete', return_value=False, autospec=True
+    )
+    mocker.patch(
+        'cookiecutter.vcs.subprocess.check_output',
+        autospec=True,
+        side_effect=[subprocess.CalledProcessError(-1, 'cmd', output=error_message)],
+    )
+
+    clone_dir.joinpath('cookiecutter-pytest-plugin').mkdir()
+    repository_url = 'https://github.com/pytest-dev/cookiecutter-pytest-plugin'
+
+    with pytest.raises(exceptions.RepositoryCloneFailed) as err:
+        vcs.clone(
+            repository_url,
+            clone_to_dir=str(clone_dir),
+            checkout='unknown_branch',
+        )
+
+    assert str(err.value) == (
+        'The unknown_branch branch of repository '
+        f'{repository_url} could not found, have you made a typo?'
+    )
+
+
+@pytest.mark.skipif(not vcs.is_vcs_installed('git'), reason='git is not installed')
+def test_clone_switches_git_branch_when_reusing_cached_repo(
+    mocker, tmp_path, clone_dir
+) -> None:
+    """Reusing a cached git repo with a different `checkout` switches branches."""
+    git = shutil.which('git')
+    assert git is not None
+    upstream = tmp_path / 'upstream-template'
+    upstream.mkdir()
+    git_env = {
+        **os.environ,
+        'GIT_AUTHOR_NAME': 'Test',
+        'GIT_AUTHOR_EMAIL': 'test@example.com',
+        'GIT_COMMITTER_NAME': 'Test',
+        'GIT_COMMITTER_EMAIL': 'test@example.com',
+    }
+    subprocess.check_call([git, 'init', '-b', '2.7'], cwd=upstream, env=git_env)
+    (upstream / 'version.txt').write_text('2.7\n', encoding='utf-8')
+    subprocess.check_call([git, 'add', 'version.txt'], cwd=upstream, env=git_env)
+    subprocess.check_call(
+        [git, '-c', 'commit.gpgsign=false', 'commit', '-m', 'branch 2.7'],
+        cwd=upstream,
+        env=git_env,
+    )
+    subprocess.check_call([git, 'checkout', '-b', '3.6'], cwd=upstream, env=git_env)
+    (upstream / 'version.txt').write_text('3.6\n', encoding='utf-8')
+    subprocess.check_call([git, 'add', 'version.txt'], cwd=upstream, env=git_env)
+    subprocess.check_call(
+        [git, '-c', 'commit.gpgsign=false', 'commit', '-m', 'branch 3.6'],
+        cwd=upstream,
+        env=git_env,
+    )
+
+    repo_url = f'git+{upstream.as_uri()}'
+    repo_dir = vcs.clone(
+        repo_url, checkout='3.6', clone_to_dir=str(clone_dir), no_input=True
+    )
+    assert (clone_dir / 'upstream-template' / 'version.txt').read_text(
+        encoding='utf-8'
+    ) == '3.6\n'
+
+    mocker.patch(
+        'cookiecutter.vcs.prompt_and_delete', return_value=False, autospec=True
+    )
+    reused_dir = vcs.clone(repo_url, checkout='2.7', clone_to_dir=str(clone_dir))
+
+    assert reused_dir == repo_dir
+    assert (clone_dir / 'upstream-template' / 'version.txt').read_text(
+        encoding='utf-8'
+    ) == '2.7\n'
 
 
 @pytest.mark.parametrize(
