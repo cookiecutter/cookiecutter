@@ -102,38 +102,35 @@ def clone(
     else:
         clone = True
 
-    if clone:
-        try:
+    try:
+        if clone:
             subprocess.check_output(
                 [repo_type, 'clone', repo_url],
                 cwd=clone_to_dir,
                 stderr=subprocess.STDOUT,
             )
-            if checkout is not None:
-                checkout_params = [checkout]
-                # Avoid Mercurial "--config" and "--debugger" injection vulnerability
-                if repo_type == "hg":
-                    checkout_params.insert(0, "--")
-                subprocess.check_output(
-                    [repo_type, 'checkout', *checkout_params],
-                    cwd=repo_dir,
-                    stderr=subprocess.STDOUT,
-                )
-        except subprocess.CalledProcessError as clone_error:
-            output = clone_error.output.decode('utf-8')
-            if 'not found' in output.lower():
-                msg = (
-                    f'The repository {repo_url} could not be found, '
-                    'have you made a typo?'
-                )
-                raise RepositoryNotFound(msg) from clone_error
-            if any(error in output for error in BRANCH_ERRORS):
-                msg = (
-                    f'The {checkout} branch of repository '
-                    f'{repo_url} could not found, have you made a typo?'
-                )
-                raise RepositoryCloneFailed(msg) from clone_error
-            logger.exception('git clone failed with error: %s', output)
-            raise
+        if checkout is not None:
+            checkout_params = [checkout]
+            # Avoid Mercurial "--config" and "--debugger" injection vulnerability
+            if repo_type == "hg":
+                checkout_params.insert(0, "--")
+            subprocess.check_output(
+                [repo_type, 'checkout', *checkout_params],
+                cwd=repo_dir,
+                stderr=subprocess.STDOUT,
+            )
+    except subprocess.CalledProcessError as clone_error:
+        output = clone_error.output.decode('utf-8')
+        if 'not found' in output.lower():
+            msg = f'The repository {repo_url} could not be found, have you made a typo?'
+            raise RepositoryNotFound(msg) from clone_error
+        if any(error in output for error in BRANCH_ERRORS):
+            msg = (
+                f'The {checkout} branch of repository '
+                f'{repo_url} could not found, have you made a typo?'
+            )
+            raise RepositoryCloneFailed(msg) from clone_error
+        logger.exception('git clone failed with error: %s', output)
+        raise
 
     return repo_dir
