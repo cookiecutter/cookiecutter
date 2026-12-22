@@ -1,6 +1,7 @@
 """Tests around detection whether cookiecutter templates are cached locally."""
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,9 @@ def cloned_cookiecutter_path(user_config_data, template):
 
     Path(cloned_template_path, "cookiecutter.json").touch()  # creates file
 
-    return cloned_template_path
+    yield cloned_template_path
+    # cookiecutters_dir is session-scoped and shared with other tests.
+    shutil.rmtree(cloned_template_path)
 
 
 def test_should_find_existing_cookiecutter(
