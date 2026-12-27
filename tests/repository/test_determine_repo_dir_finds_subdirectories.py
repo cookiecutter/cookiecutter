@@ -1,6 +1,7 @@
 """Tests around locally cached cookiecutter template repositories."""
 
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -20,15 +21,22 @@ def cloned_cookiecutter_path(user_config_data, template):
     cookiecutters_dir = user_config_data['cookiecutters_dir']
 
     cloned_template_path = os.path.join(cookiecutters_dir, template)
-    if not os.path.exists(cloned_template_path):
+    created_template_path = not os.path.exists(cloned_template_path)
+    if created_template_path:
         os.mkdir(cloned_template_path)  # might exist from other tests.
 
     subdir_template_path = os.path.join(cloned_template_path, 'my-dir')
-    if not os.path.exists(subdir_template_path):
+    created_subdir_path = not os.path.exists(subdir_template_path)
+    if created_subdir_path:
         os.mkdir(subdir_template_path)
     Path(subdir_template_path, 'cookiecutter.json').touch()  # creates file
 
-    return subdir_template_path
+    yield subdir_template_path
+
+    if created_template_path:
+        shutil.rmtree(cloned_template_path, ignore_errors=True)
+    elif created_subdir_path:
+        shutil.rmtree(subdir_template_path, ignore_errors=True)
 
 
 def test_should_find_existing_cookiecutter(
