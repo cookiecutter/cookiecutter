@@ -115,7 +115,7 @@ def get_user_config(
     # Do NOT load a config. Return defaults instead.
     if default_config:
         logger.debug("Force ignoring user config with default_config switch.")
-        return copy.copy(DEFAULT_CONFIG)
+        return copy.deepcopy(DEFAULT_CONFIG)
 
     # Load the given config file
     if config_file and config_file is not USER_CONFIG_PATH:
@@ -132,7 +132,7 @@ def get_user_config(
             logger.debug("Loading config from %s.", USER_CONFIG_PATH)
             return get_config(USER_CONFIG_PATH)
         logger.debug("User config not found. Loading default config.")
-        return copy.copy(DEFAULT_CONFIG)
+        return copy.deepcopy(DEFAULT_CONFIG)
     else:
         # There is a config environment variable. Try to load it.
         # Do not check for existence, so invalid file paths raise an error.
