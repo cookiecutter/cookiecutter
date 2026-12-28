@@ -27,6 +27,18 @@ def cli_runner():
     return cli_main
 
 
+@pytest.mark.parametrize('choice', ['Package', 'Package ()'])
+def test_nested_template_missing_path(cli_runner, tmp_path: Path, choice: str) -> None:
+    """Explain the expected syntax when a legacy template choice has no path."""
+    (tmp_path / 'cookiecutter.json').write_text(
+        json.dumps({'template': [choice]}), encoding='utf-8'
+    )
+    result = cli_runner(str(tmp_path), '--no-input')
+    assert result.exit_code == 1
+    assert 'Package' in result.output
+    assert 'Name (./path)' in result.output
+
+
 @pytest.fixture
 def remove_fake_project_dir(request) -> None:
     """Remove the fake project directory created during the tests."""

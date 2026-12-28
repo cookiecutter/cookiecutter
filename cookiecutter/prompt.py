@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeAlias
 from jinja2.exceptions import UndefinedError
 from rich.prompt import Confirm, InvalidResponse, Prompt, PromptBase
 
-from cookiecutter.exceptions import UndefinedVariableInTemplate
+from cookiecutter.exceptions import InvalidConfiguration, UndefinedVariableInTemplate
 from cookiecutter.utils import create_env_with_context, rmtree
 
 if TYPE_CHECKING:
@@ -390,7 +390,11 @@ def choose_nested_template(
         val = prompt_choice_for_config(
             cookiecutter_dict, env, key, config, no_input, prompts, prefix
         )
-        template = re.search(r'\((.+)\)', val).group(1)
+        match = re.search(r'\((.+)\)', val)
+        if match is None:
+            msg = f"Invalid template choice {val!r}. Expected 'Name (./path)'."
+            raise InvalidConfiguration(msg)
+        template = match.group(1)
 
     template = Path(template) if template else None
     if not (template and not template.is_absolute()):
