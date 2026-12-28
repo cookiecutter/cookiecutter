@@ -165,3 +165,16 @@ def test_specify_config_values() -> None:
     user_config = config.get_user_config(default_config={'replay_dir': replay_dir})
 
     assert user_config == custom_config_updated
+
+
+def test_default_config_is_not_shared() -> None:
+    """Validate mutating a returned default config does not pollute later calls."""
+    user_config = config.get_user_config(default_config=True)
+    user_config['abbreviations']['example'] = 'https://example.com/{0}'
+    user_config['default_context']['project_name'] = 'Example'
+
+    fresh_config = config.get_user_config(default_config=True)
+
+    assert 'example' not in fresh_config['abbreviations']
+    assert 'project_name' not in fresh_config['default_context']
+    assert fresh_config == config.DEFAULT_CONFIG
