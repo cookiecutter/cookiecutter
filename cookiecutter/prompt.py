@@ -341,8 +341,8 @@ def prompt_for_config(
 
     # Second pass; handle the dictionaries.
     for key, raw in context['cookiecutter'].items():
-        # Skip private type dicts not to be rendered.
-        if key.startswith('_') and not key.startswith('__'):
+        # The first pass already copied or rendered private dictionaries.
+        if key.startswith('_'):
             continue
 
         try:
@@ -352,7 +352,7 @@ def prompt_for_config(
                 prefix = f"  [dim][{count}/{size}][/] "
                 val = render_variable(env, raw, cookiecutter_dict)
 
-                if not no_input and not key.startswith('__'):
+                if not no_input:
                     val = read_user_dict(key, val, prompts, prefix)
 
                 cookiecutter_dict[key] = val

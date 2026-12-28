@@ -361,6 +361,19 @@ class TestPrompt:
             ]
         )
 
+    def test_private_dict_keeps_generated_value_used_by_later_variables(self) -> None:
+        """A generated ID and the variable that references it must agree."""
+        context = {
+            'cookiecutter': {
+                '__project': {'id': '{{ uuid4() }}'},
+                'project_id': '{{ cookiecutter.__project.id }}',
+            }
+        }
+
+        result = prompt.prompt_for_config(context, no_input=True)
+
+        assert result['__project']['id'] == result['project_id']
+
     def test_should_not_render_private_variables(self) -> None:
         """Verify private(underscored) variables not rendered by `prompt_for_config`.
 
