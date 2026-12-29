@@ -7,7 +7,7 @@ from typing import TypedDict
 
 import pytest
 
-from cookiecutter import utils
+from cookiecutter import config, utils
 from cookiecutter.config import DEFAULT_CONFIG
 
 USER_CONFIG = """
@@ -25,6 +25,12 @@ def isolated_filesystem(monkeypatch, tmp_path) -> None:
     replay_dir = root_path.joinpath(".cookiecutter_replay/")
     monkeypatch.setitem(DEFAULT_CONFIG, 'cookiecutters_dir', str(cookiecutters_dir))
     monkeypatch.setitem(DEFAULT_CONFIG, 'replay_dir', str(replay_dir))
+    # A config file named in the developer's shell would win over the temp home.
+    monkeypatch.delenv('COOKIECUTTER_CONFIG', raising=False)
+    # Computed when the module is imported, so changing HOME is not enough.
+    monkeypatch.setattr(
+        config, 'USER_CONFIG_PATH', str(root_path.joinpath('.cookiecutterrc'))
+    )
 
     monkeypatch.setenv("HOME", str(root_path))
     monkeypatch.setenv("USERPROFILE", str(root_path))
