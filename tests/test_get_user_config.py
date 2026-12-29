@@ -9,10 +9,10 @@ from cookiecutter import config
 from cookiecutter.exceptions import InvalidConfiguration
 
 
-@pytest.fixture(scope='module')
+@pytest.fixture
 def user_config_path():
-    """Fixture. Return user config path for current user."""
-    return os.path.expanduser('~/.cookiecutterrc')
+    """Fixture. Return the user config path of the isolated home."""
+    return config.USER_CONFIG_PATH
 
 
 @pytest.fixture(scope='function')
