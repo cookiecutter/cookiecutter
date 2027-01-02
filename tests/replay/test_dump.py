@@ -39,6 +39,15 @@ def test_value_error_if_key_missing_in_context(replay_test_dir, template_name) -
         replay.dump(replay_test_dir, template_name, {'foo': 'bar'})
 
 
+@pytest.mark.parametrize('context', [None, 123, ['cookiecutter']])
+def test_type_error_if_context_is_not_dict(
+    replay_test_dir, template_name, context
+) -> None:
+    """Test that replay.dump raises TypeError if context is not a dict."""
+    with pytest.raises(TypeError, match='Context is required to be of type dict'):
+        replay.dump(replay_test_dir, template_name, context)
+
+
 @pytest.fixture
 def mock_ensure_failure(mocker):
     """Replace cookiecutter.replay.make_sure_path_exists function.
