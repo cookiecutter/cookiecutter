@@ -388,3 +388,288 @@ def test_apply_overwrites_error_overwrite_value_as_boolean_string():
     overwrite_context = {'key': 'invalid'}
     with pytest.raises(ValueError):
         generate.apply_overwrites_to_context(context, overwrite_context)
+
+
+@pytest.mark.parametrize(
+    ('context', 'overwrite_context', 'error_fragment'),
+    [
+        (
+            OrderedDict([('flag', True), ('after', 'before')]),
+            OrderedDict([('flag', 'invalid'), ('after', 'updated')]),
+            'flag could not be converted to a boolean',
+        ),
+        (
+            OrderedDict([('choice', ['one', 'two']), ('after', 'before')]),
+            OrderedDict([('choice', 'invalid'), ('after', 'updated')]),
+            'invalid provided for choice variable choice',
+        ),
+        (
+            OrderedDict([('multi', ['one', 'two']), ('after', 'before')]),
+            OrderedDict([('multi', ['invalid']), ('after', 'updated')]),
+            'provided for multi-choice variable multi',
+        ),
+    ],
+)
+def test_apply_overwrites_continues_after_invalid_overwrite(
+    context, overwrite_context, error_fragment
+):
+    """Verify an invalid overwrite does not prevent later values being applied."""
+    with pytest.raises(ValueError, match=error_fragment):
+        generate.apply_overwrites_to_context(context, overwrite_context)
+
+    assert context['after'] == 'updated'
+
+
+def test_apply_overwrites_empty_context_is_noop() -> None:
+    """Verify an empty overwrite mapping leaves the context unchanged."""
+    context = OrderedDict([('value', 'original')])
+
+    generate.apply_overwrites_to_context(context, OrderedDict())
+
+    assert context == OrderedDict([('value', 'original')])
+
+
+def test_apply_overwrites_all_invalid_values_are_reported() -> None:
+    """Verify an all-invalid mapping reports every error without mutations."""
+    context = OrderedDict(
+        [
+            ('flag', True),
+            ('choice', ['one', 'two']),
+            ('multi', ['one', 'two']),
+        ]
+    )
+    overwrite_context = OrderedDict(
+        [
+            ('flag', 'bad-flag'),
+            ('choice', 'bad-choice'),
+            ('multi', ['bad-multi']),
+        ]
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        generate.apply_overwrites_to_context(context, overwrite_context)
+
+    message = str(excinfo.value)
+    assert 'bad-flag' in message
+    assert 'bad-choice' in message
+    assert 'bad-multi' in message
+    assert context == OrderedDict(
+        [
+            ('flag', True),
+            ('choice', ['one', 'two']),
+            ('multi', ['one', 'two']),
+        ]
+    )
+
+
+def test_apply_overwrites_valid_invalid_valid_order() -> None:
+    """Verify valid entries before and after an invalid entry are applied."""
+    context = OrderedDict(
+        [('first', 'old'), ('flag', True), ('last', 'old')]
+    )
+    overwrite_context = OrderedDict(
+        [
+            ('first', 'new-first'),
+            ('flag', 'bad-flag'),
+            ('last', 'new-last'),
+        ]
+    )
+
+    with pytest.raises(ValueError, match='bad-flag'):
+        generate.apply_overwrites_to_context(context, overwrite_context)
+
+    assert context == OrderedDict(
+        [('first', 'new-first'), ('flag', True), ('last', 'new-last')]
+    )
+
+
+def test_apply_overwrites_does_not_collect_unrelated_value_error() -> None:
+    """Verify unrelated ValueErrors from context values still propagate."""
+
+    class ValueErrorList(list):
+        def __contains__(self, value):
+            msg = 'unrelated list failure'
+            raise ValueError(msg)
+
+    with pytest.raises(ValueError, match='unrelated list failure'):
+        generate.apply_overwrites_to_context(
+            {'choice': ValueErrorList(['one'])}, {'choice': 'one'}
+        )
+
+
+def test_apply_overwrites_reports_all_invalid_overwrites() -> None:
+    """Verify all invalid overwrite messages are included in one error."""
+    context = OrderedDict(
+        [
+            ('flag', True),
+            ('choice', ['one', 'two']),
+            ('multi', ['one', 'two']),
+            ('after', 'before'),
+        ]
+    )
+    overwrite_context = OrderedDict(
+        [
+            ('flag', 'invalid'),
+            ('choice', 'invalid'),
+            ('multi', ['invalid']),
+            ('after', 'updated'),
+        ]
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        generate.apply_overwrites_to_context(context, overwrite_context)
+
+    message = str(excinfo.value)
+    assert 'flag could not be converted to a boolean' in message
+    assert 'invalid provided for choice variable choice' in message
+    assert 'provided for multi-choice variable multi' in message
+    assert context['after'] == 'updated'
+
+
+def test_apply_overwrites_keeps_choice_reorder_after_later_error() -> None:
+    """Verify a valid choice reorder is retained when a later value is invalid."""
+    context = OrderedDict(
+        [
+            ('choice', ['one', 'two']),
+            ('multi', ['one', 'two']),
+            ('after', 'before'),
+        ]
+    )
+    overwrite_context = OrderedDict(
+        [
+            ('choice', 'two'),
+            ('multi', ['invalid']),
+            ('after', 'updated'),
+        ]
+    )
+
+    with pytest.raises(ValueError, match='multi-choice variable multi'):
+        generate.apply_overwrites_to_context(context, overwrite_context)
+
+    assert context['choice'] == ['two', 'one']
+    assert context['after'] == 'updated'
+
+
+def test_generate_context_default_reports_all_invalid_overwrites(tmp_path) -> None:
+    """Verify defaults warn once while applying valid values after invalid ones."""
+    context_file = tmp_path / 'cookiecutter.json'
+    context_file.write_text(
+        '{"flag": true, "choice": ["one", "two"], '
+        '"multi": ["one", "two"], "after": "before"}',
+        encoding='utf-8',
+    )
+
+    with pytest.warns(UserWarning) as warning:
+        generated_context = generate.generate_context(
+            context_file=str(context_file),
+            default_context=OrderedDict(
+                [
+                    ('flag', 'invalid'),
+                    ('choice', 'invalid'),
+                    ('multi', ['invalid']),
+                    ('after', 'updated'),
+                ]
+            ),
+        )
+
+    message = str(warning[0].message)
+    assert len(warning) == 1
+    assert 'flag could not be converted to a boolean' in message
+    assert 'invalid provided for choice variable choice' in message
+    assert 'provided for multi-choice variable multi' in message
+    assert generated_context['cookiecutter']['after'] == 'updated'
+
+
+def test_generate_context_extra_context_wins_after_default_error(tmp_path) -> None:
+    """Verify extra context retains precedence after invalid defaults are warned."""
+    context_file = tmp_path / 'cookiecutter.json'
+    context_file.write_text(
+        '{"flag": true, "name": "base", '
+        '"nested": {"enabled": true, "name": "base"}}',
+        encoding='utf-8',
+    )
+
+    with pytest.warns(UserWarning, match='Invalid default received') as warning:
+        generated_context = generate.generate_context(
+            context_file=str(context_file),
+            default_context=OrderedDict(
+                [
+                    ('flag', 'invalid-default'),
+                    ('name', 'default'),
+                    (
+                        'nested',
+                        OrderedDict(
+                            [
+                                ('enabled', 'invalid-nested'),
+                                ('name', 'default-nested'),
+                            ]
+                        ),
+                    ),
+                ]
+            ),
+            extra_context=OrderedDict(
+                [
+                    ('flag', 'false'),
+                    ('name', 'extra'),
+                    ('nested', OrderedDict([('name', 'extra-nested')])),
+                ]
+            ),
+        )
+
+    assert len(warning) == 1
+    assert generated_context['cookiecutter']['flag'] is False
+    assert generated_context['cookiecutter']['name'] == 'extra'
+    assert generated_context['cookiecutter']['nested'] == {
+        'enabled': True,
+        'name': 'extra-nested',
+    }
+
+
+def test_generate_context_extra_context_still_raises(tmp_path) -> None:
+    """Verify invalid extra context remains a hard error."""
+    context_file = tmp_path / 'cookiecutter.json'
+    context_file.write_text(
+        '{"flag": true, "choice": ["one", "two"], "after": "before"}',
+        encoding='utf-8',
+    )
+
+    with pytest.raises(ValueError) as excinfo:
+        generate.generate_context(
+            context_file=str(context_file),
+            extra_context=OrderedDict(
+                [
+                    ('flag', 'invalid'),
+                    ('choice', 'invalid'),
+                    ('after', 'updated'),
+                ]
+            ),
+        )
+
+    message = str(excinfo.value)
+    assert 'flag could not be converted to a boolean' in message
+    assert 'invalid provided for choice variable choice' in message
+
+
+def test_apply_overwrites_continues_after_invalid_nested_overwrite() -> None:
+    """Verify nested overwrites share the same per-entry error handling."""
+    context = OrderedDict(
+        [
+            (
+                'nested',
+                OrderedDict([('flag', True), ('after', 'before')]),
+            )
+        ]
+    )
+    overwrite_context = OrderedDict(
+        [
+            (
+                'nested',
+                OrderedDict([('flag', 'invalid'), ('after', 'updated')]),
+            )
+        ]
+    )
+
+    with pytest.raises(ValueError, match='flag could not be converted to a boolean'):
+        generate.apply_overwrites_to_context(context, overwrite_context)
+
+    assert context['nested']['after'] == 'updated'

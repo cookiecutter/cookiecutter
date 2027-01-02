@@ -62,65 +62,110 @@ def apply_overwrites_to_context(
     *,
     in_dictionary_variable: bool = False,
 ) -> None:
-    """Modify the given context in place based on the overwrite_context."""
-    for variable, overwrite in overwrite_context.items():
-        if variable not in context:
-            if not in_dictionary_variable:
-                # We are dealing with a new variable on first level, ignore
-                continue
-            # We are dealing with a new dictionary variable in a deeper level
-            context[variable] = overwrite
+    """Modify context in place and report all invalid overwrites together."""
+    errors: list[ValueError] = []
+    _apply_overwrites_to_context(
+        context,
+        overwrite_context,
+        in_dictionary_variable=in_dictionary_variable,
+        errors=errors,
+    )
+    if errors:
+        if len(errors) == 1:
+            raise errors[0]
+        raise ValueError("\n".join(str(error) for error in errors))
 
-        context_value = context[variable]
-        if isinstance(context_value, list):
-            if in_dictionary_variable:
-                context[variable] = overwrite
-                continue
-            if isinstance(overwrite, list):
-                # We are dealing with a multichoice variable
-                # Let's confirm all choices are valid for the given context
-                if set(overwrite).issubset(set(context_value)):
-                    context[variable] = overwrite
-                else:
-                    msg = (
-                        f"{overwrite} provided for multi-choice variable "
-                        f"{variable}, but valid choices are {context_value}"
-                    )
-                    raise ValueError(msg)
-            else:
-                # We are dealing with a choice variable
-                if overwrite in context_value:
-                    # This overwrite is actually valid for the given context
-                    # Let's set it as default (by definition first item in list)
-                    # see ``cookiecutter.prompt.prompt_choice_for_config``
-                    context_value.remove(overwrite)
-                    context_value.insert(0, overwrite)
-                else:
-                    msg = (
-                        f"{overwrite} provided for choice variable "
-                        f"{variable}, but the choices are {context_value}."
-                    )
-                    raise ValueError(msg)
-        elif isinstance(context_value, dict) and isinstance(overwrite, dict):
-            # Partially overwrite some keys in original dict
-            apply_overwrites_to_context(
-                context_value, overwrite, in_dictionary_variable=True
-            )
-            context[variable] = context_value
-        elif isinstance(context_value, bool) and isinstance(overwrite, str):
-            # We are dealing with a boolean variable
-            # Convert overwrite to its boolean counterpart
-            try:
-                context[variable] = YesNoPrompt().process_response(overwrite)
-            except InvalidResponse as err:
-                msg = (
-                    f"{overwrite} provided for variable "
-                    f"{variable} could not be converted to a boolean."
-                )
-                raise ValueError(msg) from err
-        else:
-            # Simply overwrite the value for this variable
+
+def _apply_overwrites_to_context(
+    context: dict[str, Any],
+    overwrite_context: dict[str, Any],
+    *,
+    in_dictionary_variable: bool,
+    errors: list[ValueError],
+) -> None:
+    """Apply overwrites while collecting validation errors for each variable."""
+    for variable, overwrite in overwrite_context.items():
+        _apply_single_overwrite_to_context(
+            context,
+            variable,
+            overwrite,
+            in_dictionary_variable=in_dictionary_variable,
+            errors=errors,
+        )
+
+
+def _apply_single_overwrite_to_context(
+    context: dict[str, Any],
+    variable: str,
+    overwrite: Any,
+    *,
+    in_dictionary_variable: bool,
+    errors: list[ValueError],
+) -> None:
+    """Apply one overwrite and collect a validation error when it is invalid."""
+    if variable not in context:
+        if not in_dictionary_variable:
+            # We are dealing with a new variable on first level, ignore
+            return
+        # We are dealing with a new dictionary variable in a deeper level
+        context[variable] = overwrite
+
+    context_value = context[variable]
+    if isinstance(context_value, list):
+        if in_dictionary_variable:
             context[variable] = overwrite
+            return
+        if isinstance(overwrite, list):
+            # We are dealing with a multichoice variable
+            # Let's confirm all choices are valid for the given context
+            if set(overwrite).issubset(set(context_value)):
+                context[variable] = overwrite
+            else:
+                msg = (
+                    f"{overwrite} provided for multi-choice variable "
+                    f"{variable}, but valid choices are {context_value}"
+                )
+                errors.append(ValueError(msg))
+                return
+        else:
+            # We are dealing with a choice variable
+            if overwrite in context_value:
+                # This overwrite is actually valid for the given context
+                # Let's set it as default (by definition first item in list)
+                # see ``cookiecutter.prompt.prompt_choice_for_config``
+                context_value.remove(overwrite)
+                context_value.insert(0, overwrite)
+            else:
+                msg = (
+                    f"{overwrite} provided for choice variable "
+                    f"{variable}, but the choices are {context_value}."
+                )
+                errors.append(ValueError(msg))
+    elif isinstance(context_value, dict) and isinstance(overwrite, dict):
+        # Partially overwrite some keys in original dict
+        _apply_overwrites_to_context(
+            context_value,
+            overwrite,
+            in_dictionary_variable=True,
+            errors=errors,
+        )
+        context[variable] = context_value
+    elif isinstance(context_value, bool) and isinstance(overwrite, str):
+        # We are dealing with a boolean variable
+        # Convert overwrite to its boolean counterpart
+        try:
+            context[variable] = YesNoPrompt().process_response(overwrite)
+        except InvalidResponse as err:
+            msg = (
+                f"{overwrite} provided for variable "
+                f"{variable} could not be converted to a boolean."
+            )
+            error = ValueError(msg)
+            error.__cause__ = err
+            errors.append(error)
+    else:
+        # Simply overwrite the value for this variable
+        context[variable] = overwrite
 
 
 def generate_context(
