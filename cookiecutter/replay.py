@@ -27,6 +27,10 @@ def dump(replay_dir: Path | str, template_name: str, context: dict[str, Any]) ->
     """Write json data to file."""
     make_sure_path_exists(replay_dir)
 
+    if not isinstance(context, dict):
+        msg = 'Context is required to be of type dict'
+        raise TypeError(msg)
+
     if 'cookiecutter' not in context:
         msg = 'Context is required to contain a cookiecutter key'
         raise ValueError(msg)
@@ -43,6 +47,10 @@ def load(replay_dir: Path | str, template_name: str) -> dict[str, Any]:
 
     with open(replay_file, encoding="utf-8") as infile:
         context: dict[str, Any] = json.load(infile)
+
+    if not isinstance(context, dict):
+        msg = 'Context is required to be of type dict'
+        raise TypeError(msg)
 
     if 'cookiecutter' not in context:
         msg = 'Context is required to contain a cookiecutter key'
