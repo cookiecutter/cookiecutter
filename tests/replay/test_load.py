@@ -28,6 +28,14 @@ def test_value_error_if_key_missing_in_context(replay_test_dir) -> None:
         replay.load(replay_test_dir, 'invalid_replay')
 
 
+@pytest.mark.parametrize('payload', ['null', '123', 'true', '["cookiecutter"]'])
+def test_type_error_if_loaded_context_is_not_dict(tmp_path, payload) -> None:
+    """Test that replay.load raises TypeError if the JSON root is not a dict."""
+    (tmp_path / 'non_dict.json').write_text(payload, encoding='utf-8')
+    with pytest.raises(TypeError, match='Context is required to be of type dict'):
+        replay.load(tmp_path, 'non_dict')
+
+
 def test_io_error_if_no_replay_file(replay_test_dir) -> None:
     """Test that replay.load raises if it cannot find a replay file."""
     with pytest.raises(IOError):
